@@ -4,7 +4,7 @@
  * A helper class to support the API client
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
- * @copyright 2021-2025 mosparo
+ * @copyright 2021-2026 mosparo
  * @license MIT
  */
 
@@ -20,12 +20,12 @@ class RequestHelper
     /**
      * @var string
      */
-    protected $publicKey;
+    protected string $publicKey;
 
     /**
      * @var string
      */
-    protected $privateKey;
+    protected string $privateKey;
 
     /**
      * Constructs the object
@@ -98,7 +98,7 @@ class RequestHelper
         }
 
         foreach ($formData as $key => $value) {
-            if (is_string($key) && strpos($key, '[]') !== false) {
+            if (is_string($key) && str_contains($key, '[]')) {
                 unset($formData[$key]);
                 $key = substr($key, 0, strpos($key, '[]'));
             }

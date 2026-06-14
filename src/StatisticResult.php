@@ -1,17 +1,19 @@
 <?php
 
 /**
- * Representates the statistic result from the mosparo API.
+ * Represent the statistic result from the mosparo API.
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
- * @copyright 2021-2025 mosparo
+ * @copyright 2021-2026 mosparo
  * @license MIT
  */
 
 namespace Mosparo\ApiClient;
 
+use DateTime;
+
 /**
- * Representates the statistic result from the mosparo API.
+ * Represent the statistic result from the mosparo API.
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
  */
@@ -20,29 +22,36 @@ class StatisticResult
     /**
      * @var int
      */
-    private int $numberOfValidSubmissions = 0;
+    private int $numberOfValidSubmissions;
 
     /**
      * @var int
      */
-    private int $numberOfSpamSubmissions = 0;
+    private int $numberOfSpamSubmissions;
+
+    /**
+     * @var DateTime|null
+     */
+    private ?DateTime $lastSubmissionAt;
 
     /**
      * @var array 
      */
-    private array $numbersByDate = [];
+    private array $numbersByDate;
 
     /**
      * Constructs the object
-     * 
+     *
      * @param int $numberOfValidSubmissions
      * @param int $numberOfSpamSubmissions
+     * @param DateTime|null $lastSubmissionAt
      * @param array $numbersByDate
      */
-    public function __construct(int $numberOfValidSubmissions, int $numberOfSpamSubmissions, array $numbersByDate)
+    public function __construct(int $numberOfValidSubmissions, int $numberOfSpamSubmissions, ?DateTime $lastSubmissionAt, array $numbersByDate)
     {
         $this->numberOfValidSubmissions = $numberOfValidSubmissions;
         $this->numberOfSpamSubmissions = $numberOfSpamSubmissions;
+        $this->lastSubmissionAt = $lastSubmissionAt;
         $this->numbersByDate = $numbersByDate;
     }
 
@@ -64,6 +73,17 @@ class StatisticResult
     public function getNumberOfSpamSubmissions(): int
     {
         return $this->numberOfSpamSubmissions;
+    }
+
+    /**
+     * Returns the DateTime of the last submission or null if no submission
+     * was received in the requested time range.
+     *
+     * @return DateTime|null
+     */
+    public function getLastSubmissionAt(): ?DateTime
+    {
+        return $this->lastSubmissionAt;
     }
 
     /**

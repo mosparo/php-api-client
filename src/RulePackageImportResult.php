@@ -1,17 +1,17 @@
 <?php
 
 /**
- * Representates the rule package import result from the mosparo API.
+ * Represent the rule package import result from the mosparo API.
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
- * @copyright 2021-2025 mosparo
+ * @copyright 2021-2026 mosparo
  * @license MIT
  */
 
 namespace Mosparo\ApiClient;
 
 /**
- * Representates the rule package import result from the mosparo API.
+ * Represent the rule package import result from the mosparo API.
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
  */

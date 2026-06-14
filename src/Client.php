@@ -4,14 +4,16 @@
  * The mosparo PHP Client
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
- * @copyright 2021-2025 mosparo
+ * @copyright 2021-2026 mosparo
  * @license MIT
  */
 
 namespace Mosparo\ApiClient;
 
+use DateTime;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Exception\GuzzleException;
+use SplFileObject;
 
 /**
  * The mosparo PHP client
@@ -41,6 +43,11 @@ class Client
     protected array $clientArguments;
 
     /**
+     * @var int
+     */
+    protected int $totalBytes = 0;
+
+    /**
      * Constructs the object
      *
      * @param string $host Host of the mosparo installation
@@ -62,12 +69,11 @@ class Client
      * all needed information.
      *
      * @param array $formData
-     * @param string $submitToken
-     * @param string $validationToken
-     * @return \Mosparo\ApiClient\VerificationResult
+     * @param string|null $submitToken
+     * @param string|null $validationToken
+     * @return VerificationResult
      *
-     * @throws \Mosparo\ApiClient\Exception Submit or validation token not available.
-     * @throws \Mosparo\ApiClient\Exception An error occurred while sending the request to mosparo.
+     * @throws Exception An error occurred while sending the request to mosparo.
      */
     public function verifySubmission(array $formData, ?string $submitToken = null, ?string $validationToken = null): VerificationResult
     {
@@ -139,15 +145,13 @@ class Client
      * instance. Returns a VerificationResult object which contains
      * all needed information.
      *
-     * @deprecated 1.0.2 This method has the wrong method name. Please use Client::verifySubmission() instead.
-     *
      * @param array $formData
-     * @param string $submitToken
-     * @param string $validationToken
-     * @return \Mosparo\ApiClient\VerificationResult
+     * @param string|null $submitToken
+     * @param string|null $validationToken
+     * @return VerificationResult
      *
-     * @throws \Mosparo\ApiClient\Exception Submit or validation token not available.
-     * @throws \Mosparo\ApiClient\Exception An error occurred while sending the request to mosparo.
+     * @throws Exception An error occurred while sending the request to mosparo.
+     * @deprecated 1.0.2 This method has the wrong method name. Please use Client::verifySubmission() instead.
      */
     public function validateSubmission(array $formData, ?string $submitToken = null, ?string $validationToken = null): VerificationResult
     {
@@ -155,17 +159,60 @@ class Client
     }
 
     /**
+     * Stores the given metadata to the submission for the given submit and validation token.
+     * The API returns true if everything worked as expected.
+     *
+     * @param string $submitToken
+     * @param string $validationToken
+     * @param array $metadata
+     * @return bool
+     *
+     * @throws Exception Invalid response from the mosparo API.
+     */
+    public function storeMetadata(string $submitToken, string $validationToken, array $metadata): bool
+    {
+        $requestHelper = new RequestHelper($this->publicKey, $this->privateKey);
+
+        // Create the signature
+        $validationSignature = $requestHelper->createHmacHash($validationToken);
+
+        // Prepare the request
+        $apiEndpoint = '/api/v1/verification/store-metadata';
+        $requestData = [
+            'submitToken' => $submitToken,
+            'validationSignature' => $validationSignature,
+            'metadata' => json_encode($metadata),
+        ];
+        $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($requestData));
+
+        $data = [
+            'auth' => [$this->publicKey, $requestSignature],
+            'headers' => [
+                'Accept' => 'application/json'
+            ],
+            'json' => $requestData
+        ];
+
+        $res = $this->sendRequest('POST', $apiEndpoint, $data);
+
+        if (isset($res['error'])) {
+            throw new Exception(sprintf('Invalid response from the mosparo API. %s', $res['errorMessage']));
+        }
+
+        return $res['result'];
+    }
+
+    /**
      * Retrieves the statistics data from mosparo for the given time range,
      * counted by date.
      *
      * @param int $range Time range in seconds (will be rounded up to a full day since mosparo v1.1)
-     * @param \DateTime $startDate The start date from which the statistics are to be returned (requires mosparo v1.1)
-     * @return \Mosparo\ApiClient\StatisticResult
+     * @param DateTime|null $startDate The start date from which the statistics are to be returned (requires mosparo v1.1)
+     * @return StatisticResult
      *
-     * @throws \Mosparo\ApiClient\Exception An error occurred while sending the request to mosparo.
-     * @throws \Mosparo\ApiClient\Exception Response from API invalid.
+     * @throws Exception Response from API invalid.
      */
-    public function getStatisticByDate(int $range = 0, ?\DateTime $startDate = null): StatisticResult
+    public function getStatisticByDate(int $range = 0, ?DateTime $startDate = null): StatisticResult
     {
         $requestHelper = new RequestHelper($this->publicKey, $this->privateKey);
 
@@ -204,7 +251,161 @@ class Client
         return new StatisticResult(
             $res['data']['numberOfValidSubmissions'],
             $res['data']['numberOfSpamSubmissions'],
+            ($res['data']['lastSubmissionAt']) ? new DateTime($res['data']['lastSubmissionAt']) : null,
             $res['data']['numbersByDate']
+        );
+    }
+
+    /**
+     * Streams the rule package hash index for the given rule package ID from the mosparo API to
+     * the given target. Returns true if everything worked as expected. The progress callback
+     * can be used to update the progress status.
+     *
+     * @param int $rulePackageId
+     * @param SplFileObject $target
+     * @param callable $progressCallback
+     * @return bool
+     *
+     * @throws Exception Is thrown if something goes wrong.
+     */
+    public function streamRulePackageHashIndex(int $rulePackageId, SplFileObject $target, callable $progressCallback): bool
+    {
+        $requestHelper = new RequestHelper($this->publicKey, $this->privateKey);
+
+        $offset = 0;
+        $maxItems = 100000;
+
+        while (true) {
+            // Prepare the request
+            $apiEndpoint = sprintf('/api/v1/rule-package/%d/hash-index', $rulePackageId);
+            $queryData = [
+                'offset' => strval($offset),
+                'maxItems' => strval($maxItems)
+            ];
+            $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
+
+            $data = [
+                'auth' => [$this->publicKey, $requestSignature],
+                'headers' => [
+                    'Accept' => 'application/json, text/plain'
+                ],
+                'query' => $queryData,
+            ];
+
+            $result = $this->streamRequest('GET', $apiEndpoint, $data, $target, $progressCallback);
+            if (is_array($result) && isset($result['noCache']) && $result['noCache']) {
+                return false;
+            }
+
+            if (!$result) {
+                // If the return value is not true, we reached the end or an error occurred.
+                break;
+            }
+
+            $offset += $maxItems;
+        }
+
+        return true;
+    }
+
+    /**
+     * Returns the rules of the given rule package and page.
+     *
+     * @param int $rulePackageId
+     * @param int $page
+     * @param int $perPage
+     * @return RulePackageRulesResult
+     *
+     * @throws Exception Is thrown if something goes wrong.
+     */
+    public function getRulePackageRules(int $rulePackageId, int $page, int $perPage = 1000): RulePackageRulesResult
+    {
+        $requestHelper = new RequestHelper($this->publicKey, $this->privateKey);
+
+        // Prepare the request
+        $apiEndpoint = sprintf('/api/v1/rule-package/%d/rules', $rulePackageId);
+        $queryData = [
+            'page' => $page,
+            'perPage' => $perPage
+        ];
+
+        $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
+
+        $data = [
+            'auth' => [$this->publicKey, $requestSignature],
+            'headers' => [
+                'Accept' => 'application/json'
+            ],
+            'query' => $queryData
+        ];
+
+        $res = $this->sendRequest('GET', $apiEndpoint, $data);
+
+        if (isset($res['error'])) {
+            throw new Exception(
+                $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
+                0,
+                null,
+                $res['debugInformation'] ?? null
+            );
+        }
+
+        return new RulePackageRulesResult(
+            $res['result'],
+            $this->convertRules($res['rules']),
+            $res['page'],
+            $res['totalPages']
+        );
+    }
+
+    /**
+     * Returns the rule items for the given rule package, rule, and page.
+     *
+     * @param int $rulePackageId
+     * @param int $rulePackageRuleId
+     * @param int $page
+     * @param int $perPage
+     * @return RulePackageRulesRuleItemsResult
+     *
+     * @throws Exception Is thrown if something goes wrong.
+     */
+    public function getRulePackageRulesRuleItems(int $rulePackageId, int $rulePackageRuleId, int $page, int $perPage = 1000): RulePackageRulesRuleItemsResult
+    {
+        $requestHelper = new RequestHelper($this->publicKey, $this->privateKey);
+
+        // Prepare the request
+        $apiEndpoint = sprintf('/api/v1/rule-package/%d/rules/%d/rule-items', $rulePackageId, $rulePackageRuleId);
+        $queryData = [
+            'page' => $page,
+            'perPage' => $perPage
+        ];
+
+        $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
+
+        $data = [
+            'auth' => [$this->publicKey, $requestSignature],
+            'headers' => [
+                'Accept' => 'application/json'
+            ],
+            'query' => $queryData
+        ];
+
+        $res = $this->sendRequest('GET', $apiEndpoint, $data);
+
+        if (isset($res['error'])) {
+            throw new Exception(
+                $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
+                0,
+                null,
+                $res['debugInformation'] ?? null
+            );
+        }
+
+        return new RulePackageRulesRuleItemsResult(
+            $res['result'],
+            $this->convertRuleItems($res['ruleItems']),
+            $res['page'],
+            $res['totalPages']
         );
     }
 
@@ -214,9 +415,9 @@ class Client
      * @param int $rulePackageId
      * @param string $rulePackageContent
      * @param string $rulePackageHash
-     * @return \Mosparo\ApiClient\RulePackageImportResult
+     * @return RulePackageImportResult
      *
-     * @throws \Mosparo\ApiClient\Exception An error occurred while sending the request to mosparo.
+     * @throws Exception An error occurred while sending the request to mosparo.
      */
     public function storeRulePackage(int $rulePackageId, string $rulePackageContent, string $rulePackageHash): RulePackageImportResult
     {
@@ -257,15 +458,59 @@ class Client
     }
 
     /**
+     * Sends the given tasks to the mosparo API to update the given rule package.
+     *
+     * @param int $rulePackageId
+     * @param array $tasks
+     * @return RulePackageBatchResult
+     *
+     * @throws Exception Is thrown, in case something went wrong.
+     */
+    public function batchUpdateRulePackage(int $rulePackageId, array $tasks): RulePackageBatchResult
+    {
+        $requestHelper = new RequestHelper($this->publicKey, $this->privateKey);
+
+        // Prepare the request
+        $apiEndpoint = sprintf('/api/v1/rule-package/%d/batch', $rulePackageId);
+        $requestData = [
+            'tasks' => $tasks,
+        ];
+        $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($requestData));
+
+        $data = [
+            'auth' => [$this->publicKey, $requestSignature],
+            'headers' => [
+                'Accept' => 'application/json'
+            ],
+            'json' => $requestData
+        ];
+
+        $res = $this->sendRequest('POST', $apiEndpoint, $data);
+
+        if (isset($res['error'])) {
+            throw new Exception(
+                $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
+                0,
+                null,
+                $res['debugInformation'] ?? null
+            );
+        }
+
+        return new RulePackageBatchResult(
+            $res['result'] ?? false,
+            $res['errors'] ?? []
+        );
+    }
+
+    /**
      * Sends the method to mosparo and returns the response.
      *
      * @param string $method
      * @param string $url
-     * @param string $data
+     * @param array $data
      * @return array
      *
-     * @throws \Mosparo\ApiClient\Exception An error occurred while sending the request to mosparo.
-     * @throws \Mosparo\ApiClient\Exception Response from API invalid.
+     * @throws Exception Response from API invalid.
      */
     protected function sendRequest(string $method, string $url, array $data): array
     {
@@ -287,5 +532,113 @@ class Client
         }
 
         return $result;
+    }
+
+    /**
+     * Sends the request to the mosparo API and streams the response to the given target.
+     * This method is used for large responses like the rule package hash index response.
+     * The return value is either true if the response was successfully streamed to the
+     * target or an array with more information about the problem.
+     *
+     * @param string $method
+     * @param string $url
+     * @param array $data
+     * @param SplFileObject $target
+     * @param callable $progressCallback
+     * @return array|bool
+     *
+     * @throws Exception Is thrown when anything goes wrong with the request.
+     */
+    protected function streamRequest(string $method, string $url, array $data, SplFileObject $target, callable $progressCallback): array|bool
+    {
+        $args = array_merge([
+            'base_uri' => $this->host,
+        ], $this->clientArguments);
+
+        $client = new GuzzleClient($args);
+        $data['stream'] = true;
+
+        try {
+            $response = $client->request($method, $url, $data);
+
+            $body = $response->getBody();
+
+            if ($response->getStatusCode() !== 200) {
+                return json_decode($body->getContents(), true);
+            }
+
+            while (!$body->eof()) {
+                $content = $body->read(1024 * 1024);
+
+                if (str_contains($content, '###END')) {
+                    return false;
+                }
+
+                $this->totalBytes += $target->fwrite($content);
+
+                if (is_callable($progressCallback)) {
+                    call_user_func($progressCallback, $this->totalBytes);
+                }
+            }
+
+            return true;
+        } catch (GuzzleException $e) {
+            throw new Exception('An error occurred while sending the request to mosparo.', 0, $e);
+        }
+    }
+
+    public function resetStreamedTotalBytes(): self
+    {
+        $this->totalBytes = 0;
+
+        return $this;
+    }
+
+    /**
+     * Converts the rule array from the API into RulePackageRule objects.
+     *
+     * @param array $rules
+     * @return array
+     */
+    protected function convertRules(array $rules): array
+    {
+        $ruleObjs = [];
+        foreach ($rules as $ruleData) {
+            $ruleObjs[] = new RulePackageRule(
+                $ruleData['id'],
+                $ruleData['uuid'],
+                $ruleData['type'],
+                $ruleData['name'],
+                $ruleData['description'],
+                $ruleData['numberOfItems'],
+                floatval($ruleData['spamRatingFactor']),
+                ($ruleData['updatedAt']) ? new DateTime($ruleData['updatedAt']) : null,
+                $ruleData['listRoute']
+            );
+        }
+
+        return $ruleObjs;
+    }
+
+    /**
+     * Converts the rule item array from the API into RulePackageRuleItem objects.
+     *
+     * @param array $ruleItemItems
+     * @return array
+     */
+    protected function convertRuleItems(array $ruleItemItems): array
+    {
+        $ruleItemObjs = [];
+        foreach ($ruleItemItems as $ruleItemData) {
+            $ruleItemObjs[] = new RulePackageRuleItem(
+                $ruleItemData['id'],
+                $ruleItemData['uuid'],
+                $ruleItemData['type'],
+                $ruleItemData['value'],
+                floatval($ruleItemData['rating'] ?? 1.0)
+            );
+        }
+
+        return $ruleItemObjs;
     }
 }

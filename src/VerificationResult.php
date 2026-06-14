@@ -1,17 +1,17 @@
 <?php
 
 /**
- * Representates the verification result from the mosparo API.
+ * Represent the verification result from the mosparo API.
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
- * @copyright 2021-2025 mosparo
+ * @copyright 2021-2026 mosparo
  * @license MIT
  */
 
 namespace Mosparo\ApiClient;
 
 /**
- * Representates the verification result from the mosparo API.
+ * Represent the verification result from the mosparo API.
  *
  * @author Matthias Zobrist <matthias.zobrist@zepi.net>
  */
@@ -34,17 +34,17 @@ class VerificationResult
     /**
      * @var array 
      */
-    private array $verifiedFields = [];
+    private array $verifiedFields;
 
     /**
      * @var array 
      */
-    private array $issues = [];
+    private array $issues;
 
     /**
      * @var array|null
      */
-    private ?array $debugInformation = null;
+    private ?array $debugInformation;
 
     /**
      * Constructs the object
