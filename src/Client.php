@@ -251,7 +251,7 @@ class Client
         return new StatisticResult(
             $res['data']['numberOfValidSubmissions'],
             $res['data']['numberOfSpamSubmissions'],
-            ($res['data']['lastSubmissionAt']) ? new DateTime($res['data']['lastSubmissionAt']) : null,
+            ($res['data']['lastSubmissionAt'] ?? false) ? new DateTime($res['data']['lastSubmissionAt']) : null,
             $res['data']['numbersByDate']
         );
     }
