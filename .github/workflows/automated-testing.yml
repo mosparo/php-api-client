@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-version: [ "8.2", "8.3", "8.4", "8.5" ]
+        php-version: [ "8.2", "8.3", "8.4", "8.5", "8.6" ]
 
     steps:
       - uses: actions/checkout@v6
@@ -18,10 +18,12 @@ jobs:
       - uses: php-actions/composer@v6
         with:
           php_version: ${{ matrix.php-version }}
+          php_extensions: mbstring
           memory_limit: 256M
 
       - uses: php-actions/phpunit@v4
         with:
           php_version: ${{ matrix.php-version }}
+          php_extensions: mbstring
           memory_limit: 256M
           configuration: phpunit.xml.dist
