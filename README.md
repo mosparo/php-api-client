@@ -16,7 +16,17 @@
 
 With this PHP library you can connect to a mosparo installation and verify the submitted data.
 
-The API client version 2.0+ is fully compatible with mosparo 1.5+. The verification method is also compatible with older mosparo versions.
+The API client version 3.0+ is fully compatible with mosparo 1.5+. The verification method is also compatible with older mosparo versions.
+
+### What's new in version 3.0 compared to previous versions?
+
+- The client no longer requires Guzzle but depends on PSR HTTP client and PSR HTTP factory, which means that the client can be used with any PSR HTTP client and factory library. If one of the clients or factories is not specified when constructing the client, the client will use automatic discovery (`php-http/discovery`).
+- Since the client now uses any PSR-18-compatible client, you need to initialize the client with your custom arguments. For example: If you want the API client to ignore the SSL certificate, you have to initialize the client with the client-related setting: `new \GuzzleHttp\Client(['verify' => false])`.
+- The minimum required PHP version is 8.2.
+- The API client is now fully compatible with mosparo setups where mosparo is running in a subdirectory (for example, example.com/mosparo).
+- The debug information (`getDebugInformation()` in `VerificationResult` and `Exception`) was removed from the API client since the API, starting with mosparo v1.6, will no longer return the debug information.
+- The methods `getDescription()` and `getNumberOfItems()` of a `RulePackageRule` object can now return null if the API does not return a description or the number of items (for example, if the rule has no description or mosparo has not counted the items yet).
+- The deprecated method `validateSubmission` was removed.
 
 ## Installation
 
@@ -24,6 +34,12 @@ Install this library by using composer:
 
 ```text
 composer require mosparo/php-api-client
+```
+
+If you use the API client within a CMS or another system, those systems usually offer a PSR-18-compatible client. If you do not have a PSR-18-compatible client already, you need to install one as well, for example, Guzzle:
+
+```text
+composer require guzzlehttp/guzzle:^8.0
 ```
 
 ## Usage
@@ -50,7 +66,7 @@ composer require mosparo/php-api-client
 <?php
 require_once(__DIR__ . '/vendor/autoload.php');
 
-$client = new Mosparo\ApiClient\Client($url, $publicKey, $privateKey, [ /* Options for Guzzle */ ]);
+$client = new Mosparo\ApiClient\Client($url, $publicKey, $privateKey);
 
 $mosparoSubmitToken = $_POST['_mosparo_submitToken'];
 $mosparoValidationToken = $_POST['_mosparo_validationToken'];
@@ -70,16 +86,25 @@ if ($result->isSubmittable()) {
 
 #### Client initialization
 
-Create a new client object to use the API client.
+Create a new client object to use the API client. If the client or one of the factories is not specified, the client will automatically use an available client or factory, discovered by `php-http/discovery`.
 
 ```php
 /**
  * @param string $url URL of the mosparo installation.
  * @param string $publicKey Public key of the mosparo project.
  * @param string $privateKey Private key of the mosparo project.
- * @param array $args Arguments for the Guzzle client, see https://docs.guzzlephp.org/en/stable/request-options.html
+ * @param ?Psr\Http\Client\ClientInterface $httpClient The PSR 18 HTTP client to send the requests to mosparo. If null, the API client will automatically search for one.
+ * @param ?Psr\Http\Message\RequestFactoryInterface $requestFactory The PSR 17 HTTP Request Factory to build the requests. If null, the API client will automatically search for one.
+ * @param ?Psr\Http\Message\StreamFactoryInterface $streamFactory The PSR 17 HTTP Stream Factory to stream the values. If null, the API client will automatically search for one.
  */
-$client = new Mosparo\ApiClient\Client(string $url, string $publicKey, string $privateKey, array $args);
+$client = new Mosparo\ApiClient\Client(
+    string $url, 
+    string $publicKey, 
+    string $privateKey, 
+    ?Psr\Http\Client\ClientInterface $httpClient = null,
+    ?Psr\Http\Message\RequestFactoryInterface $requestFactory = null,
+    ?Psr\Http\Message\StreamFactoryInterface $streamFactory = null
+);
 ```
 
 #### Verify form data
@@ -145,6 +170,13 @@ To efficiently update a rule package using the batch API endpoint, first retriev
  * @throws \Mosparo\ApiClient\Exception An error occurred while sending the request to mosparo.
  */
 $result = $client->streamRulePackageHashIndex(int $rulePackageId, \SplFileObject $target, callable $progressCallback);
+```
+
+Since version 3.0, to get real streaming, you need a PSR-18-compatible HTTP client that supports streaming. You need to initialize the API client with the HTTP client, configured for streaming. For example:
+
+```php
+$client = new \Mosparo\ApiClient\Client('host', 'publicKey', 'privateKey', new \GuzzleHttp\Client(['stream' => true]));
+$result = $client->streamRulePackageHashIndex(...);
 ```
 
 #### Get the rule package rules
@@ -337,11 +369,11 @@ Returns the type of the rule.
 
 Returns the name of the rule.
 
-#### getDescription(): string
+#### getDescription(): ?string
 
 Returns the description of the rule.
 
-#### getNumberOfItems(): int
+#### getNumberOfItems(): ?int
 
 Returns the number of items in this rule.
 
