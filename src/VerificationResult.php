@@ -42,26 +42,19 @@ class VerificationResult
     private array $issues;
 
     /**
-     * @var array|null
-     */
-    private ?array $debugInformation;
-
-    /**
      * Constructs the object
      * 
      * @param bool $submittable
      * @param bool $valid
      * @param array $verifiedFields
      * @param array $issues
-     * @param array|null $debugInformation
      */
-    public function __construct(bool $submittable, bool $valid, array $verifiedFields, array $issues, ?array $debugInformation = null)
+    public function __construct(bool $submittable, bool $valid, array $verifiedFields, array $issues)
     {
         $this->submittable = $submittable;
         $this->valid = $valid;
         $this->verifiedFields = $verifiedFields;
         $this->issues = $issues;
-        $this->debugInformation = $debugInformation;
     }
 
     /**
@@ -127,15 +120,5 @@ class VerificationResult
     public function getIssues(): array
     {
         return $this->issues;
-    }
-
-    /**
-     * Returns the debug information or null if no debug information is available.
-     *
-     * @return array|null
-     */
-    public function getDebugInformation(): ?array
-    {
-        return $this->debugInformation;
     }
 }

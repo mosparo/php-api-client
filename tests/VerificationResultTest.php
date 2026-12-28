@@ -15,8 +15,7 @@ class VerificationResultTest extends TestCase
         $issues = [
             ['name' => 'street', 'message' => 'Missing in form data, verification not possible.']
         ];
-        $debugInformation = ['errorMessage' => 'hashInvalid'];
-        $verificationResult = new VerificationResult(false, true, $verifiedFields, $issues, $debugInformation);
+        $verificationResult = new VerificationResult(false, true, $verifiedFields, $issues);
 
         $this->assertFalse($verificationResult->isSubmittable());
         $this->assertTrue($verificationResult->isValid());
@@ -26,6 +25,5 @@ class VerificationResultTest extends TestCase
         $this->assertEquals('not-verified', $verificationResult->getVerifiedField('number'));
         $this->assertTrue($verificationResult->hasIssues());
         $this->assertEquals($issues, $verificationResult->getIssues());
-        $this->assertEquals($debugInformation, $verificationResult->getDebugInformation());
     }
 }

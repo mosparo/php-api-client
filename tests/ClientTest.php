@@ -33,7 +33,7 @@ class ClientTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Submit or validation token not available.');
 
-        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
         $apiClient->verifySubmission(['name' => 'John Example']);
     }
 
@@ -42,7 +42,7 @@ class ClientTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Submit or validation token not available.');
 
-        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
         $apiClient->verifySubmission(['name' => 'John Example', '_mosparo_submitToken' => 'submitToken']);
     }
 
@@ -53,7 +53,7 @@ class ClientTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Response from API invalid.');
 
-        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
         $apiClient->verifySubmission(['name' => 'John Example', '_mosparo_submitToken' => 'submitToken', '_mosparo_validationToken' => 'validationToken']);
     }
 
@@ -64,7 +64,7 @@ class ClientTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('Response from API invalid.');
 
-        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
         $apiClient->verifySubmission(['name' => 'John Example'], 'submitToken', 'validationToken');
     }
 
@@ -75,7 +75,7 @@ class ClientTest extends TestCase
         $this->expectException(Exception::class);
         $this->expectExceptionMessage('An error occurred while sending the request to mosparo.');
 
-        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
         $apiClient->verifySubmission(['name' => 'John Example'], 'submitToken', 'validationToken');
     }
 
@@ -105,7 +105,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->verifySubmission($formData, $submitToken, $validationToken);
 
@@ -145,7 +145,7 @@ class ClientTest extends TestCase
         $this->handler->append(new Response(200, ['Content-Type' => 'application/json'], json_encode(['error' => true, 'errorMessage' => 'Validation failed.'])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', 'testPublicKey', $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', 'testPublicKey', $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->verifySubmission($formData, $submitToken, $validationToken);
 
@@ -184,7 +184,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->storeMetadata($submitToken, $validationToken, $metadata);
 
@@ -217,7 +217,30 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
+
+        $apiClient->storeMetadata($submitToken, $validationToken, $metadata);
+    }
+
+    public function testHandleErrorStatusCode()
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('The request to mosparo returned an error. HTTP status code: 403, Error message: No project available for the sent public key.');
+
+        $publicKey = 'testInvalidPublicKey';
+        $privateKey = 'testPrivateKey';
+        $submitToken = 'submitTokenAlreadyUsed';
+        $validationToken = 'validationToken';
+        $metadata = ['processingTime' => 0.43];
+
+        // Set the response
+        $this->handler->append(new Response(403, ['Content-Type' => 'application/json'], json_encode([
+            'error' => true,
+            'errorMessage' => 'No project available for the sent public key.',
+        ])));
+
+        // Start the test
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->storeMetadata($submitToken, $validationToken, $metadata);
     }
@@ -245,7 +268,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->getStatisticByDate();
 
@@ -281,7 +304,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->getStatisticByDate(3600);
 
@@ -319,7 +342,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->getStatisticByDate(0, new \DateTime('2024-01-01'));
 
@@ -349,7 +372,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->getStatisticByDate();
     }
@@ -380,7 +403,7 @@ class ClientTest extends TestCase
         $this->handler->append(new Response(200, ['Content-Type' => 'text/plain'], '###END'));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $progressCallbackCalledCounter = 0;
         $apiClient->streamRulePackageHashIndex(1, $temporaryFile, function ($totalBytes) use (&$progressCallbackCalledCounter) {
@@ -417,7 +440,7 @@ class ClientTest extends TestCase
         $this->handler->append(new Response(200, ['Content-Type' => 'text/plain'], '###END'));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $firstTotalBytes = 0;
         $apiClient->streamRulePackageHashIndex(1, $temporaryFile, function ($totalBytes) use (&$firstTotalBytes) {
@@ -447,7 +470,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $progressCallbackCalledCounter = 0;
         $result = $apiClient->streamRulePackageHashIndex(1, $temporaryFile, function ($totalBytes) use (&$progressCallbackCalledCounter) {
@@ -463,7 +486,7 @@ class ClientTest extends TestCase
     public function testStreamRulePackageHashIndexReturnsError()
     {
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('An error occurred while sending the request to mosparo.');
+        $this->expectExceptionMessage('The request to mosparo returned an error. HTTP status code: 404, Error message: Rule package not found.');
 
         $publicKey = 'testPublicKey';
         $privateKey = 'testPrivateKey';
@@ -477,7 +500,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->streamRulePackageHashIndex(1, $temporaryFile, function ($totalBytes) {});
     }
@@ -519,7 +542,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->getRulePackageRules(1, 1, 50);
 
@@ -551,7 +574,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->getRulePackageRules(1, 1, 50);
     }
@@ -585,7 +608,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->getRulePackageRulesRuleItems(1, 1, 1, 50);
 
@@ -615,7 +638,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->getRulePackageRulesRuleItems(1, 1, 1, 50);
     }
@@ -637,7 +660,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->storeRulePackage(1, '{"refreshInterval":60}', 'b037fdeafa4b5e179b3fddb84280a23c6a71c6b692eceef6c0a205a5a4f6bc16');
 
@@ -667,7 +690,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->storeRulePackage(404, '{"refreshInterval":60}', 'b037fdeafa4b5e179b3fddb84280a23c6a71c6b692eceef6c0a205a5a4f6bc16');
     }
@@ -690,7 +713,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->batchUpdateRulePackage(1, $tasks);
 
@@ -724,7 +747,7 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $result = $apiClient->batchUpdateRulePackage(1, $tasks);
 
@@ -758,17 +781,8 @@ class ClientTest extends TestCase
         ])));
 
         // Start the test
-        $apiClient = new Client('http://test.local', $publicKey, $privateKey, ['handler' => $this->handlerStack]);
+        $apiClient = new Client('http://test.local', $publicKey, $privateKey, new \GuzzleHttp\Client(['handler' => $this->handlerStack]));
 
         $apiClient->batchUpdateRulePackage(1, $tasks);
-    }
-
-    public function testDeprecatedValidateSubmissionMethod()
-    {
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Submit or validation token not available.');
-
-        $apiClient = new Client('http://test.local', 'testPublicKey', 'testPrivateKey', ['handler' => $this->handlerStack]);
-        $apiClient->validateSubmission(['name' => 'John Example']);
     }
 }

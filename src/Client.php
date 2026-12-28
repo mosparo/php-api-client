@@ -11,8 +11,13 @@
 namespace Mosparo\ApiClient;
 
 use DateTime;
-use GuzzleHttp\Client as GuzzleClient;
-use GuzzleHttp\Exception\GuzzleException;
+use Http\Discovery\Psr17FactoryDiscovery;
+use Http\Discovery\Psr18ClientDiscovery;
+use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\StreamFactoryInterface;
 use SplFileObject;
 
 /**
@@ -22,45 +27,34 @@ use SplFileObject;
  */
 class Client
 {
-    /**
-     * @var string
-     */
     protected string $host;
 
-    /**
-     * @var string
-     */
     protected string $publicKey;
 
-    /**
-     * @var string
-     */
     protected string $privateKey;
 
-    /**
-     * @var array
-     */
-    protected array $clientArguments;
+    protected ClientInterface $httpClient;
 
-    /**
-     * @var int
-     */
+    protected RequestFactoryInterface $requestFactory;
+
+    protected StreamFactoryInterface $streamFactory;
+
     protected int $totalBytes = 0;
 
-    /**
-     * Constructs the object
-     *
-     * @param string $host Host of the mosparo installation
-     * @param string $publicKey Public key of the mosparo project
-     * @param string $privateKey Private key of the mosparo project
-     * @param array $clientArguments Guzzle client arguments
-     */
-    public function __construct(string $host, string $publicKey, string $privateKey, array $clientArguments = [])
-    {
+    public function __construct(
+        string $host,
+        string $publicKey,
+        string $privateKey,
+        ?ClientInterface $httpClient = null,
+        ?RequestFactoryInterface $requestFactory = null,
+        ?StreamFactoryInterface $streamFactory = null
+    ) {
         $this->host = $host;
         $this->publicKey = $publicKey;
         $this->privateKey = $privateKey;
-        $this->clientArguments = $clientArguments;
+        $this->httpClient = $httpClient ?: Psr18ClientDiscovery::find();
+        $this->requestFactory = $requestFactory ?: Psr17FactoryDiscovery::findRequestFactory();
+        $this->streamFactory = $streamFactory ?: Psr17FactoryDiscovery::findStreamFactory();
     }
 
     /**
@@ -108,54 +102,23 @@ class Client
         ];
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($requestData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'json' => $requestData
-        ];
-
-        $res = $this->sendRequest('POST', $apiEndpoint, $data);
+        $res = $this->sendRequest('POST', $apiEndpoint, $requestData, $requestSignature);
 
         // Check if it is submittable
         $isSubmittable = false;
         $issues = $res['issues'] ?? [];
-        $debugInformation = null;
         if (isset($res['valid']) && $res['valid'] && isset($res['verificationSignature']) && $res['verificationSignature'] === $verificationSignature) {
             $isSubmittable = true;
         } else if (isset($res['error']) && $res['error']) {
             $issues[] = [ 'message' => $res['errorMessage'] ];
-            $debugInformation = $res['debugInformation'] ?? null;
         }
 
         return new VerificationResult(
             $isSubmittable,
             $res['valid'] ?? false,
             $res['verifiedFields'] ?? [],
-            $issues,
-            $debugInformation
+            $issues
         );
-    }
-
-    /**
-     * DEPRECATED: Use Client::verifySubmission() instead.
-     *
-     * Validates the given form data with the configured mosparo
-     * instance. Returns a VerificationResult object which contains
-     * all needed information.
-     *
-     * @param array $formData
-     * @param string|null $submitToken
-     * @param string|null $validationToken
-     * @return VerificationResult
-     *
-     * @throws Exception An error occurred while sending the request to mosparo.
-     * @deprecated 1.0.2 This method has the wrong method name. Please use Client::verifySubmission() instead.
-     */
-    public function validateSubmission(array $formData, ?string $submitToken = null, ?string $validationToken = null): VerificationResult
-    {
-        return $this->verifySubmission($formData, $submitToken, $validationToken);
     }
 
     /**
@@ -185,15 +148,7 @@ class Client
         ];
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($requestData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'json' => $requestData
-        ];
-
-        $res = $this->sendRequest('POST', $apiEndpoint, $data);
+        $res = $this->sendRequest('POST', $apiEndpoint, $requestData, $requestSignature);
 
         if (isset($res['error'])) {
             throw new Exception(sprintf('Invalid response from the mosparo API. %s', $res['errorMessage']));
@@ -229,22 +184,11 @@ class Client
 
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'query' => $queryData
-        ];
-
-        $res = $this->sendRequest('GET', $apiEndpoint, $data);
+        $res = $this->sendRequest('GET', $apiEndpoint, $queryData, $requestSignature);
 
         if (isset($res['error'])) {
             throw new Exception(
                 $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
-                0,
-                null,
-                $res['debugInformation'] ?? null
             );
         }
 
@@ -284,15 +228,7 @@ class Client
             ];
             $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
 
-            $data = [
-                'auth' => [$this->publicKey, $requestSignature],
-                'headers' => [
-                    'Accept' => 'application/json, text/plain'
-                ],
-                'query' => $queryData,
-            ];
-
-            $result = $this->streamRequest('GET', $apiEndpoint, $data, $target, $progressCallback);
+            $result = $this->streamRequest('GET', $apiEndpoint, $queryData, $requestSignature, $target, $progressCallback);
             if (is_array($result) && isset($result['noCache']) && $result['noCache']) {
                 return false;
             }
@@ -331,23 +267,17 @@ class Client
 
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'query' => $queryData
-        ];
-
-        $res = $this->sendRequest('GET', $apiEndpoint, $data);
+        $res = $this->sendRequest('GET', $apiEndpoint, $queryData, $requestSignature);
 
         if (isset($res['error'])) {
             throw new Exception(
                 $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
-                0,
-                null,
-                $res['debugInformation'] ?? null
             );
+        }
+
+        // If mosparo don't have a cache for the rule package, the response from mosparo is empty.
+        if ($res['result'] === false && ($res['noCache'] ?? false)) {
+            return new RulePackageRulesResult(false, [], $page, 0);
         }
 
         return new RulePackageRulesResult(
@@ -382,22 +312,11 @@ class Client
 
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($queryData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'query' => $queryData
-        ];
-
-        $res = $this->sendRequest('GET', $apiEndpoint, $data);
+        $res = $this->sendRequest('GET', $apiEndpoint, $queryData, $requestSignature);
 
         if (isset($res['error'])) {
             throw new Exception(
                 $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
-                0,
-                null,
-                $res['debugInformation'] ?? null
             );
         }
 
@@ -432,22 +351,11 @@ class Client
         ];
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($requestData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'json' => $requestData
-        ];
-
-        $res = $this->sendRequest('POST', $apiEndpoint, $data);
+        $res = $this->sendRequest('POST', $apiEndpoint, $requestData, $requestSignature);
 
         if (isset($res['error'])) {
             throw new Exception(
                 $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
-                0,
-                null,
-                $res['debugInformation'] ?? null
             );
         }
 
@@ -477,22 +385,11 @@ class Client
         ];
         $requestSignature = $requestHelper->createHmacHash($apiEndpoint . $requestHelper->toJson($requestData));
 
-        $data = [
-            'auth' => [$this->publicKey, $requestSignature],
-            'headers' => [
-                'Accept' => 'application/json'
-            ],
-            'json' => $requestData
-        ];
-
-        $res = $this->sendRequest('POST', $apiEndpoint, $data);
+        $res = $this->sendRequest('POST', $apiEndpoint, $requestData, $requestSignature);
 
         if (isset($res['error'])) {
             throw new Exception(
                 $res['errorMessage'] ?? 'An error occurred in the connection to mosparo.',
-                0,
-                null,
-                $res['debugInformation'] ?? null
             );
         }
 
@@ -502,29 +399,44 @@ class Client
         );
     }
 
-    /**
-     * Sends the method to mosparo and returns the response.
-     *
-     * @param string $method
-     * @param string $url
-     * @param array $data
-     * @return array
-     *
-     * @throws Exception Response from API invalid.
-     */
-    protected function sendRequest(string $method, string $url, array $data): array
+    protected function buildRequest(string $method, string $url, array $data, string $signature): RequestInterface
     {
-        $args = array_merge([
-            'base_uri' => $this->host,
-        ], $this->clientArguments);
+        $fullUrl = rtrim($this->host, '/') . $url;
+        if ($method === 'GET') {
+            $fullUrl .= '?' . http_build_query($data, '', '&', PHP_QUERY_RFC3986);
+        }
 
-        $client = new GuzzleClient($args);
+        $request = $this->requestFactory->createRequest($method, $fullUrl)
+            ->withHeader('Authorization', 'Basic ' . base64_encode($this->publicKey . ':' . $signature))
+            ->withHeader('Accept', 'application/json')
+        ;
+
+        if ($method === 'POST') {
+            $request = $request
+                ->withHeader('Content-type', 'application/json')
+                ->withBody($this->streamFactory->createStream(json_encode($data)))
+            ;
+        }
+
+        return $request;
+    }
+
+    protected function sendRequest(string $method, string $url, array $data, string $signature): array
+    {
+        $request = $this->buildRequest($method, $url, $data, $signature);
 
         try {
-            $response = $client->request($method, $url, $data);
+            $response = $this->httpClient->sendRequest($request);
+
             $result = json_decode((string) $response->getBody(), true);
-        } catch (GuzzleException $e) {
+        } catch (ClientExceptionInterface|\RuntimeException $e) {
             throw new Exception('An error occurred while sending the request to mosparo.', 0, $e);
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            $errorMessage = $result['errorMessage'] ?? 'Unknown';
+
+            throw new Exception(sprintf('The request to mosparo returned an error. HTTP status code: %d, Error message: %s', $response->getStatusCode(), $errorMessage));
         }
 
         if (!$result) {
@@ -539,38 +451,33 @@ class Client
      * This method is used for large responses like the rule package hash index response.
      * The return value is either true if the response was successfully streamed to the
      * target or an array with more information about the problem.
-     *
-     * @param string $method
-     * @param string $url
-     * @param array $data
-     * @param SplFileObject $target
-     * @param callable $progressCallback
-     * @return array|bool
-     *
-     * @throws Exception Is thrown when anything goes wrong with the request.
      */
-    protected function streamRequest(string $method, string $url, array $data, SplFileObject $target, callable $progressCallback): array|bool
+    protected function streamRequest(string $method, string $url, array $data, string $signature, SplFileObject $target, callable $progressCallback): array|bool
     {
-        $args = array_merge([
-            'base_uri' => $this->host,
-        ], $this->clientArguments);
-
-        $client = new GuzzleClient($args);
-        $data['stream'] = true;
+        $request = $this->buildRequest($method, $url, $data, $signature);
 
         try {
-            $response = $client->request($method, $url, $data);
+            $response = $this->httpClient->sendRequest($request);
 
             $body = $response->getBody();
 
             if ($response->getStatusCode() !== 200) {
-                return json_decode($body->getContents(), true);
+                $result = json_decode($body->getContents(), true);
+
+                if ($response->getStatusCode() === 205) {
+                    return $result;
+                } else {
+                    $errorMessage = $result['errorMessage'] ?? 'Unknown';
+
+                    throw new Exception(sprintf('The request to mosparo returned an error. HTTP status code: %d, Error message: %s', $response->getStatusCode(), $errorMessage));
+                }
             }
 
             while (!$body->eof()) {
                 $content = $body->read(1024 * 1024);
 
                 if (str_contains($content, '###END')) {
+                    $this->totalBytes += $target->fwrite(strstr($content, '###END', true));
                     return false;
                 }
 
@@ -582,7 +489,7 @@ class Client
             }
 
             return true;
-        } catch (GuzzleException $e) {
+        } catch (ClientExceptionInterface|\RuntimeException $e) {
             throw new Exception('An error occurred while sending the request to mosparo.', 0, $e);
         }
     }

@@ -10,8 +10,6 @@
 
 namespace Mosparo\ApiClient;
 
-use Throwable;
-
 /**
  * Exception for the mosparo PHP client
  *
@@ -19,17 +17,5 @@ use Throwable;
  */
 class Exception extends \Exception
 {
-    protected ?array $debugInformation;
 
-    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null, ?array $debugInformation = null)
-    {
-        parent::__construct($message, $code, $previous);
-
-        $this->debugInformation = $debugInformation;
-    }
-
-    public function getDebugInformation(): ?array
-    {
-        return $this->debugInformation;
-    }
 }

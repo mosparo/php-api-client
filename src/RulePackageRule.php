@@ -40,14 +40,14 @@ class RulePackageRule
     private string $name;
 
     /**
-     * @var string
+     * @var ?string
      */
-    private string $description;
+    private ?string $description;
 
     /**
-     * @var int
+     * @var ?int
      */
-    private int $numberOfItems;
+    private ?int $numberOfItems;
 
     /**
      * @var float
@@ -71,13 +71,13 @@ class RulePackageRule
      * @param string $uuid
      * @param string $type
      * @param string $name
-     * @param string $description
-     * @param int $numberOfItems
+     * @param ?string $description
+     * @param ?int $numberOfItems
      * @param float $spamRatingFactor
      * @param DateTime|null $updatedAt
      * @param string $listRoute
      */
-    public function __construct(int $id, string $uuid, string $type, string $name, string $description, int $numberOfItems, float $spamRatingFactor, ?DateTime $updatedAt, string $listRoute)
+    public function __construct(int $id, string $uuid, string $type, string $name, ?string $description, ?int $numberOfItems, float $spamRatingFactor, ?DateTime $updatedAt, string $listRoute)
     {
         $this->id = $id;
         $this->uuid = $uuid;
@@ -133,9 +133,9 @@ class RulePackageRule
     /**
      * Returns the description of the rule
      *
-     * @return string
+     * @return ?string
      */
-    public function getDescription(): string
+    public function getDescription(): ?string
     {
         return $this->description;
     }
@@ -143,9 +143,9 @@ class RulePackageRule
     /**
      * Returns the number of items of the rule
      *
-     * @return int
+     * @return ?int
      */
-    public function getNumberOfItems(): int
+    public function getNumberOfItems(): ?int
     {
         return $this->numberOfItems;
     }

@@ -8,9 +8,8 @@ class ExceptionTest extends TestCase
 {
     public function testException()
     {
-        $debugInformation = ['hash' => '123'];
-        $exception = new Exception('General exception occurred', 0, null, $debugInformation);
+        $exception = new Exception('General exception occurred', 0, null);
 
-        $this->assertEquals($debugInformation, $exception->getDebugInformation());
+        $this->assertEquals('General exception occurred', $exception->getMessage());
     }
 }
